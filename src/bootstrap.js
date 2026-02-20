@@ -36,14 +36,12 @@ async function isFirstRun() {
 }
 
 async function setPublicPermissions(newPermissions) {
-  // Find the ID of the public role
   const publicRole = await strapi.query('plugin::users-permissions.role').findOne({
     where: {
       type: 'public',
     },
   });
 
-  // Create the new permissions and link them to the public role
   const allPermissionsToCreate = [];
   Object.keys(newPermissions).map((controller) => {
     const actions = newPermissions[controller];
@@ -57,6 +55,29 @@ async function setPublicPermissions(newPermissions) {
     });
     allPermissionsToCreate.push(...permissionsToCreate);
   });
+  await Promise.all(allPermissionsToCreate);
+}
+
+async function setAuthenticatedPermissions(permissions) {
+  const authenticatedRole = await strapi.query('plugin::users-permissions.role').findOne({
+    where: {
+      type: 'authenticated',
+    },
+  });
+
+  const allPermissionsToCreate = [];
+  for (const [controller, actions] of Object.entries(permissions)) {
+    for (const action of actions) {
+      allPermissionsToCreate.push(
+        strapi.query('plugin::users-permissions.permission').create({
+          data: {
+            action: `api::${controller}.${controller}.${action}`,
+            role: authenticatedRole.id,
+          },
+        })
+      );
+    }
+  }
   await Promise.all(allPermissionsToCreate);
 }
 
@@ -237,7 +258,6 @@ async function importAuthors() {
 }
 
 async function importSeedData() {
-  // Allow read of application content types
   await setPublicPermissions({
     article: ['find', 'findOne'],
     category: ['find', 'findOne'],
@@ -246,7 +266,10 @@ async function importSeedData() {
     about: ['find', 'findOne'],
   });
 
-  // Create all entries
+  await setAuthenticatedPermissions({
+    'user-profile': ['getMe', 'updateMe', 'deleteMe'],
+  });
+
   await importCategories();
   await importAuthors();
   await importArticles();
